@@ -1,10 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
-  AlertCircle,
   Calendar,
-  Check,
   Clock,
-  Download,
   Eye,
   FileText,
   FolderKanban,
@@ -13,7 +10,6 @@ import {
   ListTree,
   Play,
   Plus,
-  Send,
   Sliders,
   Sparkles,
   Trash2,
@@ -317,17 +313,18 @@ function ProjectDocumentsSection({ projectId }) {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
-  const loadDocs = () => {
+  const loadDocs = useCallback(() => {
     setLoading(true);
     fetchProjectDocuments(projectId)
       .then((res) => setDocs(res.items || []))
       .catch((err) => setError(err.message || 'Failed to load documents.'))
       .finally(() => setLoading(false));
-  };
+  }, [projectId]);
 
   useEffect(() => {
-    loadDocs();
-  }, [projectId]);
+    const frame = window.requestAnimationFrame(() => loadDocs());
+    return () => window.cancelAnimationFrame(frame);
+  }, [loadDocs]);
 
   const handleUpload = async (e) => {
     const file = e.target.files?.[0];
