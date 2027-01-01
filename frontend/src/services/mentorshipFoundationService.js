@@ -204,3 +204,93 @@ export function fetchProjectProgress(projectId) {
   return request(`/mentor/projects/${projectId}/progress`);
 }
 
+// ============ Project Documents & AI Planning ============
+
+export function uploadProjectDocument(projectId, file) {
+  const formData = new FormData();
+  formData.append('file', file);
+  return request(`/mentor/projects/${projectId}/documents`, {
+    method: 'POST',
+    body: formData,
+  });
+}
+
+export function fetchProjectDocuments(projectId) {
+  return request(`/mentor/projects/${projectId}/documents`);
+}
+
+export function deleteProjectDocument(projectId, docId) {
+  return request(`/mentor/projects/${projectId}/documents/${docId}`, {
+    method: 'DELETE',
+  });
+}
+
+export function previewAIPlan(projectId) {
+  return request(`/mentor/projects/${projectId}/ai-plan/preview`, {
+    method: 'POST',
+  });
+}
+
+export function applyAIPlan(projectId, plan) {
+  return request(`/mentor/projects/${projectId}/ai-plan/apply`, {
+    method: 'POST',
+    body: JSON.stringify(plan),
+  });
+}
+
+// ============ Daily Task Release & Daily Roster ============
+
+export function releaseDailyTasks(projectId, targetDate = null) {
+  return request(`/mentor/projects/${projectId}/release-daily-tasks`, {
+    method: 'POST',
+    body: JSON.stringify(targetDate ? { target_date: targetDate } : {}),
+  });
+}
+
+export function fetchDailyRoster(projectId, targetDate = null) {
+  const query = targetDate ? `?target_date=${encodeURIComponent(targetDate)}` : '';
+  return request(`/mentor/projects/${projectId}/daily-roster${query}`);
+}
+
+// ============ Daily Reports ============
+
+export function generateDailyReport(projectId, targetDate = null) {
+  const query = targetDate ? `?report_date=${encodeURIComponent(targetDate)}` : '';
+  return request(`/mentor/projects/${projectId}/daily-reports/generate${query}`, {
+    method: 'POST',
+  });
+}
+
+export function fetchDailyReports(projectId) {
+  return request(`/mentor/projects/${projectId}/daily-reports`);
+}
+
+// ============ Blockers Management ============
+
+export function fetchMentorBlockers() {
+  return request('/mentor/blockers');
+}
+
+export function resolveMentorBlocker(blockerId, resolutionNotes = '') {
+  return request(`/mentor/blockers/${blockerId}/resolve`, {
+    method: 'PATCH',
+    body: JSON.stringify({ resolution_notes: resolutionNotes }),
+  });
+}
+
+export function reportInternBlocker({ taskId, projectId, blockerType, description }) {
+  return request('/interns/blockers', {
+    method: 'POST',
+    body: JSON.stringify({
+      task_id: taskId ? Number(taskId) : null,
+      project_id: projectId ? Number(projectId) : null,
+      blocker_type: blockerType || 'technical',
+      description,
+    }),
+  });
+}
+
+export function fetchInternBlockers() {
+  return request('/interns/me/blockers');
+}
+

@@ -36,13 +36,26 @@ export async function request(path, options = {}) {
 
   const fetchOptions = { ...options };
   delete fetchOptions.providerRole; // internal routing hint — never sent to the server
+  const headers = {
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {}),
+  };
+  const csrfToken = typeof document !== 'undefined'
+    ? document.cookie.split('; ').find((part) => part.startsWith('internflow_csrf='))?.split('=')[1]
+    : null;
+  if (csrfToken && ['POST', 'PUT', 'PATCH', 'DELETE'].includes((options.method || 'GET').toUpperCase())) {
+    headers['X-CSRF-Token'] = csrfToken;
+  }
+  if (typeof FormData !== 'undefined' && options.body instanceof FormData) {
+    delete headers['Content-Type'];
+  } else if (!headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   const response = await fetch(`${API_BASE}${path}`, {
     ...fetchOptions,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...(options.headers || {}),
-    },
+    headers,
+    credentials: 'include',
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -132,11 +145,25 @@ export function clearSession(role = null) {
   window.dispatchEvent(new Event('internflow_session_changed'));
 }
 
+export async function logoutAll() {
+  try {
+    await request('/auth/logout/all', { method: 'POST' });
+  } finally {
+    clearSession('all');
+  }
+}
+
 function saveSession(session) {
   if (session && session.user && session.user.role) {
-    localStorage.setItem(`internflow_session_${session.user.role}`, JSON.stringify(session));
+    const browserSession = session.user.role === 'provider' || session.user.role === 'mentor'
+      ? { user: session.user }
+      : session;
+    localStorage.setItem(`internflow_session_${session.user.role}`, JSON.stringify(browserSession));
   }
-  localStorage.setItem('internflow_session', JSON.stringify(session));
+  const primarySession = session?.user?.role === 'provider' || session?.user?.role === 'mentor'
+    ? { user: session.user }
+    : session;
+  localStorage.setItem('internflow_session', JSON.stringify(primarySession));
   window.dispatchEvent(new Event('internflow_session_changed'));
   return session;
 }
@@ -306,5 +333,3 @@ export const CERTIFICATE_PREVIEW = {
   issueDate: 'August 28, 2026',
   certificateId: 'CERT-2026-00142'
 };
-
-
