@@ -1,100 +1,26 @@
 import { useEffect, useState } from 'react';
 import {
-  Bell,
-  BriefcaseBusiness,
-  CheckCircle2,
   ChevronRight,
-  ClipboardCheck,
   Clock3,
   FileText,
-  LayoutDashboard,
   RefreshCw,
-  Search,
-  Settings,
   Sparkles,
-  TrendingUp,
   UserPlus,
   Users,
   Zap,
 } from 'lucide-react';
-import logoUrl from '../../assets/logo.png';
 import { fetchInternships, fetchApplications, getSession } from '../../services/publicExperience';
 import { fetchProviderInterviews } from '../../services/phase20Service';
 import { fetchAvailableMentors, fetchProviderAssignments } from '../../services/mentorshipFoundationService';
 import { fetchScreeningQueue } from '../../services/internService';
 import '../../styles/ProviderDashboard.css';
 
-const sidebarItems = [
-  { label: 'Dashboard', path: '/provider-dashboard', icon: LayoutDashboard },
-  { label: 'Internships', path: '/provider-internships', icon: BriefcaseBusiness },
-  { label: 'Applications', path: '/provider-applications', icon: FileText },
-  { label: 'Interviews', path: '/provider-interviews', icon: Clock3 },
-  { label: 'Assessments', path: '/provider-assessments', icon: ClipboardCheck },
-  { label: 'Active Interns', path: '/provider-interns', icon: Users },
-  { label: 'Mentors', path: '/provider-mentors', icon: UserPlus },
-  { label: 'Reports', path: '/provider-reports', icon: TrendingUp },
-  { label: 'Certificates', path: '/provider-certificates', icon: CheckCircle2 },
-  { label: 'Automation', path: '/provider-automation', icon: Zap },
-  { label: 'Settings', path: '/provider-settings', icon: Settings },
-];
-
-function Sidebar({ onNavigate, currentPath = '/provider-dashboard' }) {
-  const session = getSession('provider');
-  const user = session?.user || {};
-  const displayName = user.full_name || 'Provider';
-  const orgName = user.organization || user.full_name || 'Provider workspace';
-  const initials = (user.full_name || 'P')
-    .split(/\s+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'P';
-
-  return (
-    <aside className="provider-sidebar" aria-label="Provider navigation">
-      <div className="provider-sidebar-top">
-        <div className="provider-brand" aria-label="InternFlow home">
-          <img src={logoUrl} alt="InternFlow logo" className="provider-logo-img" />
-          <span className="provider-brand-text">InternFlow</span>
-        </div>
-
-        <nav className="provider-nav">
-          {sidebarItems.map(({ label, path, icon: Icon }) => (
-            <button type="button" key={label} className={`provider-nav-item ${path === currentPath ? 'is-active' : ''}`} title={label} onClick={() => onNavigate(path)}>
-              <span className="provider-nav-icon"><Icon size={18} /></span>
-              <span className="provider-nav-label">{label}</span>
-            </button>
-          ))}
-        </nav>
-      </div>
-
-      <div className="provider-sidebar-footer">
-        <div className="provider-user-pill">
-          <div className="provider-user-avatar">{initials}</div>
-          <div className="provider-user-meta">
-            <strong>{displayName}</strong>
-            <small>{orgName}</small>
-          </div>
-        </div>
-      </div>
-    </aside>
-  );
-}
 
 export function ProviderDashboardContent({ onNavigate }) {
   const session = getSession('provider');
   const user = session?.user || {};
 
   const displayName = user.full_name || 'Provider';
-  const initials = (user.full_name || 'P')
-    .split(/\s+/)
-    .map((part) => part[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join('')
-    .toUpperCase() || 'P';
-
   const [data, setData] = useState(null); // { internships, applications, queue, interviews, assignments }
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
