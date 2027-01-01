@@ -29,7 +29,6 @@ import {
   Users,
   Clock,
   Eye,
-  Building,
   X,
   Zap,
 } from 'lucide-react';
@@ -899,10 +898,335 @@ function CreateInternship({ onNavigate }) {
   );
 }
 
-function ScreeningDetailModal({ candidate, onClose, onStatusChange }) {
+function formatSkillList(list) {
+  if (!Array.isArray(list)) return [];
+  return list.map((item) => {
+    if (typeof item === 'string') {
+      return { skill: item, evidence: null };
+    }
+    if (typeof item === 'object' && item !== null) {
+      return {
+        skill: item.skill || item.name || 'Unnamed Skill',
+        evidence: item.evidence || item.reason || item.notes || null,
+      };
+    }
+    return { skill: String(item), evidence: null };
+  });
+}
+
+function renderAssessmentCard(title, data, icon) {
+  if (!data) return null;
+  let rating = null;
+  let text = '';
+
+  if (typeof data === 'string') {
+    text = data;
+  } else if (typeof data === 'object') {
+    rating = data.rating || data.level || (data.score != null ? `${data.score}%` : null);
+    text = data.assessment || data.reasoning || data.explanation || data.summary || (typeof data.notes === 'string' ? data.notes : '') || '';
+    if (!text && !rating) {
+      text = JSON.stringify(data);
+    }
+  }
+
+  return (
+    <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+        <h4 style={{ margin: 0, fontSize: '0.85rem', fontWeight: 600, color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+          {icon}
+          {title}
+        </h4>
+        {rating && (
+          <span className="provider-status-pill info" style={{ fontSize: '0.75rem', fontWeight: 600, padding: '2px 8px' }}>
+            {rating}
+          </span>
+        )}
+      </div>
+      <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569', lineHeight: 1.45, flex: 1 }}>
+        {text || 'Assessment recorded.'}
+      </p>
+    </div>
+  );
+}
+
+function ScreeningBreakdownView({ screening, candidate, onRetry, loading = false }) {
+  if (loading) {
+    return (
+      <div style={{ textAlign: 'center', padding: '36px 16px' }}>
+        <Loader2 size={28} className="spin" style={{ color: '#4f46e5', margin: '0 auto 12px' }} />
+        <p style={{ margin: 0, color: '#64748b', fontSize: '0.9rem' }}>Loading screening analysis...</p>
+      </div>
+    );
+  }
+
+  if (!screening) {
+    return (
+      <div style={{ textAlign: 'center', padding: '32px 16px', background: '#f8fafc', borderRadius: '12px', border: '1px dashed #cbd5e1' }}>
+        <Clock size={28} style={{ color: '#94a3b8', margin: '0 auto 8px' }} />
+        <p style={{ fontWeight: 600, margin: '0 0 4px', color: '#1e293b' }}>Screening Pending</p>
+        <p style={{ fontSize: '0.85rem', color: '#64748b', margin: '0 0 16px', maxWidth: '380px', marginInline: 'auto' }}>
+          This candidate application has not been screened yet. Run AI screening to evaluate resume requirements against internship criteria.
+        </p>
+        {onRetry && (
+          <button
+            className="provider-primary-btn"
+            type="button"
+            onClick={onRetry}
+            style={{ margin: '0 auto' }}
+          >
+            <Sparkles size={15} /> Run AI Screening
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  const status = (screening.status || screening.screening_status || 'pending').toLowerCase();
+  const isDone = status === 'completed';
+  const isProcessing = ['processing', 'queued'].includes(status);
+  const isFailed = status === 'failed';
+
+  const matchNum = screening.overall_score ?? candidate?.numericMatch ?? null;
+
+  // Extract skills from contract or flat arrays
+  const matchedList = formatSkillList(screening.skills_match?.matched || screening.matched_skills);
+  const partiallyMatchedList = formatSkillList(screening.skills_match?.partially_matched || screening.partially_matched_skills);
+  const notFoundList = formatSkillList(screening.skills_match?.not_found || screening.missing_skills);
+
+  const missingReqs = Array.isArray(screening.missing_requirements) ? screening.missing_requirements : [];
+  const potentialConcerns = Array.isArray(screening.potential_concerns) ? screening.potential_concerns : [];
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+      {/* Top Banner / Status Overview */}
+      <div
+        style={{
+          background: isDone
+            ? 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(168, 85, 247, 0.08) 100%)'
+            : isFailed
+              ? 'rgba(239, 68, 68, 0.08)'
+              : 'rgba(245, 158, 11, 0.08)',
+          borderRadius: '12px',
+          padding: '16px',
+          border: `1px solid ${
+            isDone
+              ? 'rgba(99, 102, 241, 0.2)'
+              : isFailed
+                ? 'rgba(239, 68, 68, 0.25)'
+                : 'rgba(245, 158, 11, 0.25)'
+          }`,
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <Sparkles size={16} style={{ color: isDone ? '#4f46e5' : isFailed ? '#dc2626' : '#d97706' }} />
+            <span style={{ fontWeight: 700, fontSize: '0.95rem', color: isDone ? '#4f46e5' : isFailed ? '#b91c1c' : '#b45309' }}>
+              {isDone ? 'AI Screening Summary' : isFailed ? 'Screening Failed' : isProcessing ? 'Screening in Progress' : 'Screening Pending'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <StatusPill tone={isDone ? 'success' : isFailed ? 'warning' : isProcessing ? 'info' : 'muted'}>
+              {status.toUpperCase()}
+            </StatusPill>
+            {matchNum != null && (
+              <StatusPill tone={matchNum >= 85 ? 'success' : matchNum >= 70 ? 'info' : 'warning'}>
+                {matchNum}% Overall Match
+              </StatusPill>
+            )}
+          </div>
+        </div>
+
+        <p style={{ margin: 0, fontSize: '0.92rem', color: '#334155', lineHeight: 1.55 }}>
+          {screening.summary || (isFailed ? 'The AI resume screening workflow was unable to process this application.' : isProcessing ? 'Gemini 2.5 Flash is analyzing candidate skills and background...' : 'Application is awaiting screening.')}
+        </p>
+
+        {isFailed && onRetry && (
+          <div style={{ marginTop: '12px' }}>
+            <button
+              className="provider-primary-btn"
+              type="button"
+              onClick={onRetry}
+              style={{ fontSize: '0.8rem', padding: '6px 12px' }}
+            >
+              <RefreshCw size={13} /> Retry Screening
+            </button>
+          </div>
+        )}
+
+        {isDone && screening.recommendation && (
+          <p style={{ margin: '10px 0 0', fontSize: '0.82rem', color: '#475569' }}>
+            Model suggestion: <strong>{String(screening.recommendation).replace(/_/g, ' ')}</strong> — advisory decision support only. Final decisions belong to the employer.
+          </p>
+        )}
+      </div>
+
+      {isDone && (
+        <>
+          {/* Skills Breakdown Grid */}
+          <div>
+            <h4 style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#0f172a', fontWeight: 600 }}>
+              Skills Assessment
+            </h4>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+              {/* Matched Skills */}
+              <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                <h5 style={{ margin: '0 0 10px', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#166534', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <CheckCircle2 size={14} /> Matched Skills ({matchedList.length})
+                </h5>
+                {matchedList.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {matchedList.map((item, idx) => (
+                      <div key={idx}>
+                        <span className="provider-status-pill success" style={{ padding: '2px 8px', fontSize: '0.78rem', fontWeight: 600 }}>
+                          ✓ {item.skill}
+                        </span>
+                        {item.evidence && (
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '3px', paddingLeft: '6px', borderLeft: '2px solid #86efac', fontStyle: 'italic' }}>
+                            "{item.evidence}"
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>No fully matched skills.</p>
+                )}
+              </div>
+
+              {/* Partially Matched Skills */}
+              <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                <h5 style={{ margin: '0 0 10px', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#b45309', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Zap size={14} /> Partially Matched ({partiallyMatchedList.length})
+                </h5>
+                {partiallyMatchedList.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {partiallyMatchedList.map((item, idx) => (
+                      <div key={idx}>
+                        <span className="provider-status-pill warning" style={{ padding: '2px 8px', fontSize: '0.78rem', fontWeight: 600 }}>
+                          ⚡ {item.skill}
+                        </span>
+                        {item.evidence && (
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '3px', paddingLeft: '6px', borderLeft: '2px solid #fde047', fontStyle: 'italic' }}>
+                            "{item.evidence}"
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>None identified.</p>
+                )}
+              </div>
+
+              {/* Skills Not Found */}
+              <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
+                <h5 style={{ margin: '0 0 10px', fontSize: '0.8rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#9a3412', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <AlertTriangle size={14} /> Skills Not Found ({notFoundList.length})
+                </h5>
+                {notFoundList.length > 0 ? (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {notFoundList.map((item, idx) => (
+                      <div key={idx}>
+                        <span className="provider-status-pill" style={{ padding: '2px 8px', fontSize: '0.78rem', fontWeight: 600, background: 'rgba(239, 68, 68, 0.1)', color: '#b91c1c' }}>
+                          ○ {item.skill}
+                        </span>
+                        {item.evidence && (
+                          <div style={{ fontSize: '0.75rem', color: '#64748b', marginTop: '3px', paddingLeft: '6px', borderLeft: '2px solid #fca5a5', fontStyle: 'italic' }}>
+                            "{item.evidence}"
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#94a3b8' }}>All required skills found.</p>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Relevance & Quality Grid */}
+          {(screening.experience_relevance || screening.education_relevance || screening.resume_quality) && (
+            <div>
+              <h4 style={{ margin: '0 0 12px', fontSize: '0.9rem', color: '#0f172a', fontWeight: 600 }}>
+                Candidate Background & Quality Evaluation
+              </h4>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                {renderAssessmentCard('Experience Relevance', screening.experience_relevance, <BriefcaseBusiness size={14} />)}
+                {renderAssessmentCard('Education Relevance', screening.education_relevance, <FileText size={14} />)}
+                {renderAssessmentCard('Resume Quality', screening.resume_quality, <ShieldCheck size={14} />)}
+              </div>
+            </div>
+          )}
+
+          {/* Missing Requirements & Potential Concerns */}
+          {(missingReqs.length > 0 || potentialConcerns.length > 0) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '14px' }}>
+              <div style={{ background: '#fef2f2', padding: '14px', borderRadius: '10px', border: '1px solid #fecaca' }}>
+                <h5 style={{ margin: '0 0 8px', fontSize: '0.82rem', fontWeight: 600, color: '#991b1b', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <AlertTriangle size={14} /> Missing Requirements ({missingReqs.length})
+                </h5>
+                {missingReqs.length > 0 ? (
+                  <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: '#7f1d1d' }}>
+                    {missingReqs.map((req, i) => <li key={i}>{req}</li>)}
+                  </ul>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#166534' }}>✓ None identified</p>
+                )}
+              </div>
+
+              <div style={{ background: '#fffbeb', padding: '14px', borderRadius: '10px', border: '1px solid #fde68a' }}>
+                <h5 style={{ margin: '0 0 8px', fontSize: '0.82rem', fontWeight: 600, color: '#92400e', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <AlertTriangle size={14} /> Potential Concerns ({potentialConcerns.length})
+                </h5>
+                {potentialConcerns.length > 0 ? (
+                  <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.82rem', color: '#78350f' }}>
+                    {potentialConcerns.map((c, i) => <li key={i}>{c}</li>)}
+                  </ul>
+                ) : (
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: '#166534' }}>✓ No concerns flagged</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Metadata Footer */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingTop: '10px', borderTop: '1px solid #f1f5f9', fontSize: '0.78rem', color: '#94a3b8' }}>
+            <div>
+              {screening.screened_at && (
+                <span>Screened: {new Date(screening.screened_at).toLocaleString()}</span>
+              )}
+              {screening.model_used && (
+                <span style={{ marginLeft: '12px' }}>Model: <strong>{screening.model_used}</strong></span>
+              )}
+            </div>
+            <span style={{ fontStyle: 'italic' }}>AI-01 Decision Support · Provider Decision Required</span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function ScreeningDetailModal({ candidate, onClose, onStatusChange, onRetryScreening }) {
+  const [screeningData, setScreeningData] = useState(candidate.screening || null);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!candidate?.apiId) return undefined;
+    const frame = window.requestAnimationFrame(() => {
+      setLoading(true);
+      fetchApplicationDetail(candidate.apiId)
+        .then((detail) => {
+          if (detail?.screening) setScreeningData(detail.screening);
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [candidate]);
+
   if (!candidate) return null;
-  const screening = candidate.screening || null;
-  const matchNum = screening?.overall_score ?? candidate.numericMatch ?? null;
 
   return (
     <div
@@ -926,7 +1250,7 @@ function ScreeningDetailModal({ candidate, onClose, onStatusChange }) {
         style={{
           background: 'var(--provider-card-bg, #ffffff)',
           borderRadius: '16px',
-          maxWidth: '680px',
+          maxWidth: '720px',
           width: '100%',
           maxHeight: '90vh',
           overflowY: 'auto',
@@ -937,18 +1261,10 @@ function ScreeningDetailModal({ candidate, onClose, onStatusChange }) {
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '20px' }}>
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
-              <StatusPill tone="info">AI Analysis</StatusPill>
-              {matchNum != null && (
-                <StatusPill tone={matchNum >= 85 ? 'success' : matchNum >= 70 ? 'info' : 'warning'}>
-                  {matchNum}% Overall Match
-                </StatusPill>
-              )}
-            </div>
-            <h2 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 700, color: 'var(--provider-text, #0f172a)' }}>
+            <h2 style={{ margin: 0, fontSize: '1.35rem', fontWeight: 700, color: 'var(--provider-text, #0f172a)' }}>
               {candidate.name}
             </h2>
-            <p style={{ margin: '4px 0 0 0', color: 'var(--provider-muted, #64748b)', fontSize: '0.9rem' }}>
+            <p style={{ margin: '4px 0 0 0', color: 'var(--provider-muted, #64748b)', fontSize: '0.88rem' }}>
               {candidate.email} • {candidate.program}
             </p>
           </div>
@@ -968,86 +1284,25 @@ function ScreeningDetailModal({ candidate, onClose, onStatusChange }) {
           </button>
         </div>
 
-        <div
-          style={{
-            background: 'linear-gradient(135deg, rgba(99, 102, 241, 0.08) 0%, rgba(168, 85, 247, 0.08) 100%)',
-            borderRadius: '12px',
-            padding: '16px',
-            border: '1px solid rgba(99, 102, 241, 0.2)',
-            marginBottom: '20px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, color: '#4f46e5', marginBottom: '8px' }}>
-            <Sparkles size={16} /> AI Explanation
-          </div>
-          <p style={{ margin: 0, fontSize: '0.95rem', color: '#334155', lineHeight: 1.5 }}>
-            {screening?.summary || candidate.screening_summary || 'Run AI screening to generate an evidence-based analysis of this application.'}
-          </p>
-          {screening?.recommendation && (
-            <p style={{ margin: '8px 0 0', fontSize: '0.85rem', color: '#475569' }}>
-              Model recommendation: <strong>{String(screening.recommendation).replace(/_/g, ' ')}</strong> — advisory only; the decision remains yours.
-            </p>
-          )}
-        </div>
+        <ScreeningBreakdownView
+          screening={screeningData}
+          candidate={candidate}
+          onRetry={onRetryScreening}
+          loading={loading}
+        />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '24px' }}>
-          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#166534', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <CheckCircle2 size={14} /> Matched Skills
-            </h4>
-            {(screening?.matched_skills?.length ?? 0) > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {screening.matched_skills.map((skill) => (
-                  <span key={skill} className="provider-status-pill success" style={{ padding: '2px 10px', fontSize: '0.8rem' }}>{skill}</span>
-                ))}
-              </div>
-            ) : (
-              <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>No matched skills recorded yet.</p>
-            )}
-          </div>
-
-          <div style={{ background: '#f8fafc', padding: '14px', borderRadius: '10px', border: '1px solid #e2e8f0' }}>
-            <h4 style={{ margin: '0 0 10px 0', fontSize: '0.85rem', textTransform: 'uppercase', letterSpacing: '0.05em', color: '#9a3412', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <Zap size={14} /> Missing Skills
-            </h4>
-            {(screening?.missing_skills?.length ?? 0) > 0 ? (
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                {screening.missing_skills.map((skill) => (
-                  <span key={skill} className="provider-status-pill warning" style={{ padding: '2px 10px', fontSize: '0.8rem' }}>{skill}</span>
-                ))}
-              </div>
-            ) : (
-              <p style={{ margin: 0, fontSize: '0.85rem', color: '#64748b' }}>No missing skills recorded yet.</p>
-            )}
-          </div>
-        </div>
-
-        {((screening?.strengths?.length ?? 0) > 0 || (screening?.gaps?.length ?? 0) > 0) && (
-          <div style={{ marginBottom: '20px' }}>
-            {(screening?.strengths?.length ?? 0) > 0 && (
-              <div style={{ marginBottom: screening?.gaps?.length ? '12px' : 0 }}>
-                <h4 style={{ margin: '0 0 6px', fontSize: '0.85rem', color: '#166534' }}>Evidence — Strengths</h4>
-                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.88rem', color: '#334155' }}>
-                  {screening.strengths.map((str, i) => <li key={i}>{str}</li>)}
-                </ul>
-              </div>
-            )}
-            {(screening?.gaps?.length ?? 0) > 0 && (
-              <div>
-                <h4 style={{ margin: '0 0 6px', fontSize: '0.85rem', color: '#9a3412' }}>Evidence — Gaps</h4>
-                <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.88rem', color: '#334155' }}>
-                  {screening.gaps.map((gap, i) => <li key={i}>{gap}</li>)}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '16px', borderTop: '1px solid #e2e8f0' }}>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '20px', marginTop: '20px', borderTop: '1px solid #e2e8f0' }}>
           <button
             type="button"
             className="provider-quiet-button"
-            style={{ color: '#dc2626' }}
+            onClick={onClose}
+          >
+            Close
+          </button>
+          <button
+            type="button"
+            className="provider-quiet-button"
+            style={{ color: '#dc2626', borderColor: '#fca5a5' }}
             onClick={() => {
               onStatusChange(candidate, 'Rejected');
               onClose();
@@ -1365,7 +1620,13 @@ function LiveApplications({ onNavigate, screening = false }) {
                               type="button"
                               style={{ padding: '4px 10px', fontSize: '0.78rem' }}
                               disabled={screeningJob?.phase === 'running' && screeningJob.id === row.apiId}
-                              onClick={() => runScreening(row)}
+                              onClick={() => {
+                                if (row.screening_status === 'completed') {
+                                  setSelectedScreeningCandidate(row);
+                                } else {
+                                  runScreening(row);
+                                }
+                              }}
                             >
                               <Sparkles size={12} />
                               {screeningJob?.id === row.apiId && screeningJob.phase === 'running'
@@ -1412,6 +1673,11 @@ function LiveApplications({ onNavigate, screening = false }) {
           candidate={selectedScreeningCandidate}
           onClose={() => setSelectedScreeningCandidate(null)}
           onStatusChange={changeStatus}
+          onRetryScreening={() => {
+            const cand = selectedScreeningCandidate;
+            setSelectedScreeningCandidate(null);
+            runScreening(cand);
+          }}
         />
       )}
     </>
@@ -1672,98 +1938,26 @@ function CandidateDetail({ onNavigate }) {
         {/* AI screening evidence */}
         <section className="provider-workspace-panel">
           <div className="provider-panel-heading">
-            <h2>AI Screening</h2>
+            <h2>AI Screening Results</h2>
             <StatusPill tone={screeningDone ? 'info' : screening?.status === 'failed' ? 'warning' : 'muted'}>
               {screeningDone ? 'Completed' : screening?.status === 'failed' ? 'Failed' : screeningRunning ? 'In progress' : 'Not screened'}
             </StatusPill>
           </div>
 
-          {!screening && (
-            <div style={{ textAlign: 'center', padding: '24px 8px' }}>
-              <p className="provider-body-copy" style={{ fontWeight: 600 }}>No screening result yet</p>
-              <p className="provider-body-copy" style={{ fontSize: '0.82rem', color: '#64748b' }}>
-                Run AI screening from the Applications table to generate evidence for this candidate.
-              </p>
-              <button
-                className="provider-primary-btn"
-                type="button"
-                onClick={async () => {
-                  try {
-                    await screenApplication(detail.id);
-                    setToast('AI screening completed.');
-                    setTimeout(() => setToast(''), 3000);
-                    loadDetail();
-                  } catch (requestError) {
-                    setError(requestError?.message || 'AI screening failed.');
-                  }
-                }}
-              >
-                <Sparkles size={15} /> Run AI Screening
-              </button>
-            </div>
-          )}
-
-          {screeningRunning && (
-            <p className="provider-body-copy">Screening is running — results appear here when the backend completes the analysis.</p>
-          )}
-
-          {screening?.status === 'failed' && (
-            <div className="provider-ai-callout" role="alert">
-              Screening failed: {screening.summary || 'the analysis could not complete.'} You can retry from the Applications table.
-            </div>
-          )}
-
-          {screeningDone && (
-            <>
-              <div className="provider-match-score">
-                {screening.overall_score != null ? `${screening.overall_score}%` : '—'}
-                <small>AI-reported match — decision support only, not a hiring decision</small>
-              </div>
-              <p className="provider-body-copy" style={{ fontSize: '0.88rem' }}>{screening.summary}</p>
-              {(screening.matched_skills?.length > 0) && (
-                <>
-                  <p className="provider-body-copy" style={{ fontSize: '0.8rem', margin: '12px 0 6px', fontWeight: 700 }}>Matched skills (per AI analysis)</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {screening.matched_skills.map((s) => <SkillChip key={s} name={s} variant="matched" />)}
-                  </div>
-                </>
-              )}
-              {(screening.missing_skills?.length > 0) && (
-                <>
-                  <p className="provider-body-copy" style={{ fontSize: '0.8rem', margin: '12px 0 6px', fontWeight: 700 }}>Missing skills (per AI analysis)</p>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
-                    {screening.missing_skills.map((s) => <SkillChip key={s} name={s} variant="gap" />)}
-                  </div>
-                </>
-              )}
-              {(screening.strengths?.length > 0) && (
-                <>
-                  <p className="provider-body-copy" style={{ fontSize: '0.8rem', margin: '12px 0 4px', fontWeight: 700 }}>Evidence — strengths</p>
-                  <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.85rem', color: '#334155' }}>
-                    {screening.strengths.map((s, i) => <li key={i}>{s}</li>)}
-                  </ul>
-                </>
-              )}
-              {(screening.gaps?.length > 0) && (
-                <>
-                  <p className="provider-body-copy" style={{ fontSize: '0.8rem', margin: '12px 0 4px', fontWeight: 700 }}>Evidence — potential gaps</p>
-                  <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '0.85rem', color: '#334155' }}>
-                    {screening.gaps.map((s, i) => <li key={i}>{s}</li>)}
-                  </ul>
-                </>
-              )}
-              {screening.recommendation && (
-                <p className="provider-body-copy" style={{ fontSize: '0.8rem', marginTop: '12px', color: '#475569' }}>
-                  Model recommendation: <strong>{String(screening.recommendation).replace(/_/g, ' ')}</strong> — advisory only. All decisions remain yours.
-                </p>
-              )}
-              {screening.screened_at && (
-                <p className="provider-body-copy" style={{ fontSize: '0.75rem', marginTop: '8px', color: '#64748b' }}>
-                  Screened {new Date(screening.screened_at).toLocaleString()} · model: {screening.model_used}
-                </p>
-              )}
-            </>
-          )}
+          <ScreeningBreakdownView
+            screening={screening}
+            candidate={detail?.candidate}
+            onRetry={async () => {
+              try {
+                await screenApplication(detail.id);
+                setToast('AI screening completed.');
+                setTimeout(() => setToast(''), 3000);
+                loadDetail();
+              } catch (requestError) {
+                setError(requestError?.message || 'AI screening failed.');
+              }
+            }}
+          />
         </section>
       </div>
 
@@ -3061,7 +3255,7 @@ function Mentors({ onNavigate }) {
   };
 
   useEffect(() => {
-    loadMentors(false);
+    const frame = window.requestAnimationFrame(() => loadMentors(false));
 
     // 4-second real-time sync polling
     const interval = setInterval(() => {
@@ -3073,6 +3267,7 @@ function Mentors({ onNavigate }) {
     window.addEventListener('focus', handleSyncEvent);
 
     return () => {
+      window.cancelAnimationFrame(frame);
       clearInterval(interval);
       window.removeEventListener('provider_mentors_updated', handleSyncEvent);
       window.removeEventListener('focus', handleSyncEvent);
